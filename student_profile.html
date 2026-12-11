@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ student['name'] }} · Student profile · EduCare</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+    <div class="app-shell">
+        {% include '_navigation.html' %}
+    </div>
+    <main class="container student-profile-page">
+        <header class="profile-hero">
+            <div class="profile-avatar" aria-hidden="true">{{ (student['name'] or 'S')[:1]|upper }}</div>
+            <div class="profile-identity">
+                <p class="eyebrow">STUDENT PROFILE</p>
+                <h1>{{ student['name'] }}</h1>
+                <p>USN: <strong>{{ student['usn'] }}</strong></p>
+            </div>
+            <span class="status-badge status-{{ student['status']|lower|replace(' ', '-') }}">
+                {{ 'Not assessed' if student['status'] == 'PENDING' else student['status'] }}
+            </span>
+        </header>
+
+        <section class="profile-metrics" aria-label="Student overview">
+            <article class="profile-metric">
+                <span class="profile-metric-icon stat-blue" aria-hidden="true">✓</span>
+                <div>
+                    <small>Attendance</small>
+                    <strong>{{ student['attendance'] ~ '%' if student['attendance'] is not none else 'Not assessed' }}</strong>
+                </div>
+            </article>
+            <article class="profile-metric">
+                <span class="profile-metric-icon stat-green" aria-hidden="true">▤</span>
+                <div>
+                    <small>Average marks</small>
+                    <strong>{{ student['marks'] ~ '/100' if student['marks'] is not none else 'Not assessed' }}</strong>
+                </div>
+            </article>
+            <article class="profile-metric">
+                <span class="profile-metric-icon stat-orange" aria-hidden="true">◷</span>
+                <div>
+                    <small>Today's classes</small>
+                    <strong>{{ today_attendance }}</strong>
+                </div>
+            </article>
+            <article class="profile-metric">
+                <span class="profile-metric-icon stat-purple" aria-hidden="true">▦</span>
+                <div>
+                    <small>Subjects tracked</small>
+                    <strong>{{ subject_summary|length }}</strong>
+                </div>
+            </article>
+        </section>
+
+        <section class="profile-dashboard">
+            <div class="profile-main-column">
+                <article class="profile-panel">
+                    <header class="profile-panel-heading">
+                        <div>
+                            <p class="eyebrow">ATTENDANCE</p>
+                            <h2>Attendance by subject</h2>
+                        </div>
+                        <a href="{{ url_for('daily_attendance') }}">Open register <span aria-hidden="true">→</span></a>
+                    </header>
+                    <div class="subject-progress-list">
+                        {% for summary in subject_summary %}
+                        <div class="subject-progress">
+                            <div class="subject-progress-heading">
+                                <strong>{{ summary['subject'] }}</strong>
+                                <span>{{ summary['attendance_percent'] }}%</span>
+                            </div>
+                            <div class="progress-track" role="meter" aria-label="{{ summary['subject'] }} attendance" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ summary['attendance_percent'] }}">
+                                <span style="width: {{ summary['attendance_percent'] }}%"></span>
+                            </div>
+                            <small>{{ summary['attended_classes'] }} of {{ summary['total_classes'] }} classes attended</small>
+                        </div>
+                        {% else %}
+                        <p class="profile-empty">Subject attendance has not been recorded yet.</p>
+                        {% endfor %}
+                    </div>
+                </article>
+
+                <article class="profile-panel">
+                    <header class="profile-panel-heading">
+                        <div>
+                            <p class="eyebrow">CLASS RECORD</p>
+                            <h2>Recent attendance</h2>
+                        </div>
+                    </header>
+                    <div class="table-scroll profile-table-scroll">
+                        <table>
+                            <thead>
+                                <tr><th>Date</th><th>Subject</th><th>Class / session</th><th>Record</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for record in attendance_history %}
+                                <tr>
+                                    <td>{{ record['attendance_date'] }}</td>
+                                    <td>{{ record['subject'] }}</td>
+                                    <td>{{ record['session_name'] }}</td>
+                                    <td>
+                                        <span class="attendance-pill {{ 'attendance-present' if record['attended'] else 'attendance-absent' }}">
+                                            {{ 'Present' if record['attended'] else 'Absent' }}
+                                        </span>
+                                    </td>
+                                </tr>
+                                {% else %}
+                                <tr><td colspan="4">No daily attendance recorded yet.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </article>
+            </div>
+
+            <aside class="profile-side-column">
+                <article class="profile-panel">
+                    <header class="profile-panel-heading">
+                        <div>
+                            <p class="eyebrow">QUICK ACCESS</p>
+                            <h2>Student actions</h2>
+                        </div>
+                    </header>
+                    <div class="profile-quick-actions">
+                        <a class="action-card" href="{{ url_for('edit_student', student_id=student['id']) }}">
+                            <span class="action-icon report-icon" aria-hidden="true">✎</span>
+                            <span><strong>Edit profile</strong><small>Update student details</small></span>
+                            <span class="arrow" aria-hidden="true">→</span>
+                        </a>
+                        <a class="action-card" href="{{ url_for('subject_marks') }}">
+                            <span class="action-icon attendance-icon" aria-hidden="true">▤</span>
+                            <span><strong>Marks sheet</strong><small>Review academic results</small></span>
+                            <span class="arrow" aria-hidden="true">→</span>
+                        </a>
+                        <a class="action-card" href="{{ url_for('report') }}">
+                            <span class="action-icon stat-purple" aria-hidden="true">↩</span>
+                            <span><strong>All students</strong><small>Return to student report</small></span>
+                            <span class="arrow" aria-hidden="true">→</span>
+                        </a>
+                    </div>
+                </article>
+
+                <article class="profile-panel">
+                    <header class="profile-panel-heading">
+                        <div>
+                            <p class="eyebrow">ACADEMIC RECORD</p>
+                            <h2>Subject marks</h2>
+                        </div>
+                    </header>
+                    <div class="profile-record-list">
+                        {% for mark in subject_marks %}
+                        <div class="profile-record">
+                            <span class="record-icon" aria-hidden="true">▤</span>
+                            <span class="record-copy">
+                                <strong>{{ mark['subject'] }}</strong>
+                                <small>{{ mark['exam_type'] }}</small>
+                            </span>
+                            <strong class="record-score">{{ mark['marks'] }}/100</strong>
+                        </div>
+                        {% else %}
+                        <p class="profile-empty">No subject marks recorded yet.</p>
+                        {% endfor %}
+                    </div>
+                </article>
+
+                <article class="profile-panel">
+                    <header class="profile-panel-heading">
+                        <div>
+                            <p class="eyebrow">FAMILY CONTACT</p>
+                            <h2>Parent details</h2>
+                        </div>
+                    </header>
+                    <dl class="profile-contact-list">
+                        <div><dt>Father</dt><dd>{{ student['father_name'] or 'Not provided' }}</dd></div>
+                        <div><dt>Mother</dt><dd>{{ student['mother_name'] or 'Not provided' }}</dd></div>
+                        <div><dt>Phone</dt><dd>{{ student['parent_phone'] or 'Not provided' }}</dd></div>
+                        <div><dt>Address</dt><dd>{{ student['address'] or 'Not provided' }}</dd></div>
+                    </dl>
+                </article>
+
+                <article class="profile-panel">
+                    <header class="profile-panel-heading">
+                        <div>
+                            <p class="eyebrow">COMMUNICATION</p>
+                            <h2>Latest parent alert</h2>
+                        </div>
+                    </header>
+                    {% if notification %}
+                    <div class="profile-alert">
+                        <span class="delivery-status delivery-{{ notification['delivery_status']|replace('_', '-') }}">
+                            {% if notification['delivery_status'] == 'sent' %}Sent
+                            {% elif notification['delivery_status'] == 'failed' %}Delivery failed
+                            {% elif notification['delivery_status'] == 'not_configured' %}Not sent · Twilio not configured
+                            {% else %}Delivery status unknown{% endif %}
+                        </span>
+                        <p>{{ notification['message'] }}</p>
+                    </div>
+                    {% else %}
+                    <p class="profile-empty">No parent alert has been recorded.</p>
+                    {% endif %}
+                </article>
+            </aside>
+        </section>
+    </main>
+</body>
+</html>

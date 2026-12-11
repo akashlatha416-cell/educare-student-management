@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Report</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+    <div class="app-shell">
+        {% include '_navigation.html' %}
+    </div>
+    <div class="container">
+        <header class="page-heading">
+            <div>
+                <p class="eyebrow">ACADEMIC OVERVIEW</p>
+                <h1>Student report</h1>
+                <p class="page-copy">Review attendance, subject marks, and student support needs.</p>
+            </div>
+        </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="flash {{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="summary">
+            <div class="card metric-card">
+                <h3>Total</h3>
+                <p>{{ summary.total }}</p>
+            </div>
+            <div class="card metric-card">
+                <h3>Safe</h3>
+                <p>{{ summary.safe }}</p>
+            </div>
+            <div class="card metric-card">
+                <h3>Medium Risk</h3>
+                <p>{{ summary.medium }}</p>
+            </div>
+            <div class="card metric-card">
+                <h3>High Risk</h3>
+                <p>{{ summary.high }}</p>
+            </div>
+            <div class="card metric-card">
+                <h3>Not Assessed</h3>
+                <p>{{ summary.pending }}</p>
+            </div>
+        </div>
+
+        <form class="report-filters" action="{{ url_for('report') }}" method="GET">
+            <label class="report-filter-field">
+                <span>Search students</span>
+                <input type="search" name="q" value="{{ search }}" placeholder="Name or USN">
+            </label>
+            <label class="report-filter-field">
+                <span>Risk status</span>
+                <select name="status">
+                    <option value="">All statuses</option>
+                    <option value="SAFE" {% if status_filter == 'SAFE' %}selected{% endif %}>Safe</option>
+                    <option value="MEDIUM RISK" {% if status_filter == 'MEDIUM RISK' %}selected{% endif %}>Medium risk</option>
+                    <option value="HIGH RISK" {% if status_filter == 'HIGH RISK' %}selected{% endif %}>High risk</option>
+                    <option value="PENDING" {% if status_filter == 'PENDING' %}selected{% endif %}>Not assessed</option>
+                </select>
+            </label>
+            <label class="report-filter-field">
+                <span>Today's attendance</span>
+                <select name="attendance">
+                    <option value="">All attendance</option>
+                    <option value="present" {% if attendance_filter == 'present' %}selected{% endif %}>Present</option>
+                    <option value="absent" {% if attendance_filter == 'absent' %}selected{% endif %}>Absent</option>
+                </select>
+            </label>
+            <label class="report-filter-field">
+                <span>Exam type</span>
+                <select name="exam_type" aria-label="Filter subject marks by exam">
+                    <option value="">All exam types</option>
+                    {% for exam_type in exam_types %}
+                    <option value="{{ exam_type }}" {% if exam_type_filter == exam_type %}selected{% endif %}>{{ exam_type }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <button type="submit">Apply filters</button>
+        </form>
+
+        <nav class="report-actions" aria-label="Report actions">
+            <a href="{{ url_for('export_students', q=search, status=status_filter, attendance=attendance_filter) }}">Download CSV</a>
+            <a href="{{ url_for('daily_attendance') }}">Daily Attendance</a>
+            <a href="{{ url_for('subject_marks') }}">Enter Marks</a>
+        </nav>
+
+        <div id="reportMessage"></div>
+
+        <section class="student-report-list" aria-label="Student records">
+            {% for student in students %}
+            <article class="student-report-card" data-student-id="{{ student['id'] }}">
+                <header class="student-report-header">
+                    <div class="student-report-identity">
+                        <span class="student-report-avatar" aria-hidden="true">{{ (student['name'] or 'S')[:1]|upper }}</span>
+                        <div>
+                            <h2><a href="{{ url_for('student_profile', student_id=student['id']) }}">{{ student['name'] }}</a></h2>
+                            <p>USN: {{ student['usn'] }} <span>·</span> Student ID {{ student['id'] }}</p>
+                        </div>
+                    </div>
+                    <span class="status-badge status-{{ student['status']|lower|replace(' ', '-') }}">{{ 'Not assessed' if student['status'] == 'PENDING' else student['status'] }}</span>
+                </header>
+
+                <div class="student-report-metrics">
+                    <div><span>Overall attendance</span><strong>{{ student['attendance'] ~ '%' if student['attendance'] is not none else 'Not assessed' }}</strong></div>
+                    <div><span>Classes attended</span><strong>{{ class_totals.get(student['id'], '0/0') }}</strong></div>
+                    <div><span>Today's classes</span><strong>{{ today_attendance.get(student['id'], 'Not marked') }}</strong></div>
+                    <div><span>Overall marks</span><strong>{{ student['marks'] ~ '/100' if student['marks'] is not none else 'Not assessed' }}</strong></div>
+                </div>
+
+                <div class="student-report-details">
+                    <section>
+                        <h3>Attendance by subject</h3>
+                        <div class="report-detail-list">
+                            {% for subject in subject_attendance.get(student['id'], []) %}
+                            <div class="report-detail-row">
+                                <span><strong>{{ subject['subject'] }}</strong><small>{{ subject['attended_classes'] }}/{{ subject['total_classes'] }} classes</small></span>
+                                <strong class="report-detail-value">{{ subject['attendance_percent'] }}%</strong>
+                            </div>
+                            {% else %}
+                            <p class="report-empty">No subject attendance recorded.</p>
+                            {% endfor %}
+                        </div>
+                    </section>
+                    <section>
+                        <h3>Subject marks</h3>
+                        <div class="report-detail-list">
+                            {% for mark in subject_marks.get(student['id'], []) %}
+                            <div class="report-detail-row">
+                                <span><strong>{{ mark['subject'] }}</strong><small>{{ mark['exam_type'] }}</small></span>
+                                <strong class="report-detail-value">{{ mark['marks'] }}/100</strong>
+                            </div>
+                            {% else %}
+                            <p class="report-empty">{{ student['marks'] ~ '/100 overall marks' if student['marks'] is not none else 'No marks assessed yet.' }}</p>
+                            {% endfor %}
+                        </div>
+                    </section>
+                </div>
+
+                <footer class="student-report-footer">
+                    <div class="report-parent-phone">
+                        <span>Parent phone</span>
+                        <strong>{{ student['parent_phone'] or 'Not provided' }}</strong>
+                    </div>
+                    <div class="report-parent-alert">
+                    {% set alert = notifications.get(student['id']) %}
+                    {% if alert %}
+                    <div class="parent-alert-entry">
+                        <span class="delivery-status delivery-{{ alert['delivery_status']|replace('_', '-') }}">
+                            {% if alert['delivery_status'] == 'sent' %}Sent
+                            {% elif alert['delivery_status'] == 'failed' %}Delivery failed
+                            {% elif alert['delivery_status'] == 'not_configured' %}Not sent · Twilio not configured
+                            {% else %}Delivery status unknown{% endif %}
+                        </span>
+                        <p>{{ alert['message'] }}</p>
+                    </div>
+                    {% else %}
+                    <span class="report-alert-empty">No alert recorded</span>
+                    {% if student['status'] in ('MEDIUM RISK', 'HIGH RISK') or (student['attendance'] is not none and student['attendance'] < 85) %}
+                    {% if student['parent_phone'] %}
+                    <form method="POST" action="{{ url_for('send_student_parent_alert', student_id=student['id']) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit">Send parent alert</button>
+                    </form>
+                    {% else %}
+                    <p>Add a parent phone number to send an alert.</p>
+                    {% endif %}
+                    {% endif %}
+                    {% endif %}
+                    </div>
+                    <div class="student-report-actions">
+                        <a class="edit-btn" href="{{ url_for('student_profile', student_id=student['id']) }}">View profile</a>
+                        <a class="edit-btn" href="{{ url_for('edit_student', student_id=student['id']) }}">Edit</a>
+                        {% if current_user_role == 'admin' %}
+                        <form class="delete-form" action="{{ url_for('delete_student', student_id=student['id']) }}" method="POST">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="delete-btn">Delete</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </footer>
+            </article>
+            {% else %}
+            <div class="report-empty-state">
+                <span aria-hidden="true">▤</span>
+                <h2>No students found</h2>
+                <p>No student records match the selected filters.</p>
+                <a class="edit-btn" href="{{ url_for('home') }}">Add a student</a>
+            </div>
+            {% endfor %}
+        </section>
+    </div>
+
+    <script>
+        document.querySelectorAll('.delete-form').forEach(function (form) {
+            form.addEventListener('submit', async function (event) {
+                event.preventDefault();
+                const confirmed = confirm('Delete this student?');
+                if (!confirmed) return;
+
+                const formData = new FormData(form);
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: formData
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    const card = form.closest('.student-report-card');
+                    if (card) card.remove();
+                    const msg = document.getElementById('reportMessage');
+                    msg.className = 'flash success';
+                    msg.textContent = data.message;
+                }
+            });
+        });
+    </script>
+</body>
+</html>

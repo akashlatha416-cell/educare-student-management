@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+students.db
+__pycache__/
+*.py[cod]
+.venv/

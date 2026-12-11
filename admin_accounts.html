@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage accounts · EduCare</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+    <div class="app-shell">
+        {% include '_navigation.html' %}
+        <main class="container">
+            <header class="page-heading">
+                <div>
+                    <p class="eyebrow">ADMINISTRATION</p>
+                    <h1>Manage accounts</h1>
+                    <p class="page-copy">Create or reset staff and student passwords. Passwords must be at least 6 characters.</p>
+                </div>
+            </header>
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="flash {{ category }}">{{ message }}</div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <section class="account-grid">
+                <form class="account-panel" method="POST" action="{{ url_for('manage_accounts') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="account_type" value="staff">
+                    <h2>Staff account</h2>
+                    <label for="staff-username">Username</label>
+                    <input id="staff-username" name="username" pattern="[A-Za-z0-9._-]{3,64}" required>
+                    <label for="staff-password">Password</label>
+                    <input id="staff-password" type="password" name="password" minlength="6" autocomplete="new-password" required>
+                    <button type="submit">Create or reset staff account</button>
+                </form>
+
+                <form class="account-panel" method="POST" action="{{ url_for('manage_accounts') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="account_type" value="student">
+                    <input id="student-id" type="hidden" name="student_id">
+                    <h2>Student account</h2>
+                    <label for="student-search">Search student</label>
+                    <input id="student-search" name="student_search" list="student-account-list" autocomplete="off" placeholder="Search by name or USN" required>
+                    <datalist id="student-account-list">
+                        {% for student in students_for_account %}
+                        <option data-student-id="{{ student['id'] }}" value="{{ student['name'] }} · {{ student['usn'] }}{% if student['account_id'] %} (account exists){% endif %}">
+                        {% endfor %}
+                    </datalist>
+                    <label for="student-password">Password</label>
+                    <input id="student-password" type="password" name="password" minlength="6" autocomplete="new-password" required>
+                    <button type="submit">Create or reset student account</button>
+                </form>
+            </section>
+
+            <h2 class="section-title">Staff accounts</h2>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Username</th><th>Created</th><th>Action</th></tr></thead>
+                <tbody>
+                    {% for account in accounts %}
+                    <tr>
+                        <td>{{ account['username'] }}</td>
+                        <td>{{ account['created_at'] }}</td>
+                        <td>
+                            <form class="delete-account-form" data-role="staff" method="POST" action="{{ url_for('delete_account', account_id=account['id']) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="delete-btn">Delete staff</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="3">No staff accounts have been created.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            </div>
+
+            <div class="account-section-heading">
+                <h2 class="section-title">Student accounts</h2>
+                <label class="student-account-search" for="student-account-table-search">
+                    <span>Search</span>
+                    <input id="student-account-table-search" type="search" placeholder="Search name or USN" autocomplete="off">
+                </label>
+            </div>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Student</th><th>USN</th><th>Login</th><th>Action</th></tr></thead>
+                <tbody>
+                    {% for student in students_for_account %}
+                    <tr class="student-account-row">
+                        <td>{{ student['name'] }}</td>
+                        <td>{{ student['usn'] }}</td>
+                        <td>{{ 'Account created' if student['account_id'] else 'No account' }}</td>
+                        <td>
+                            {% if student['account_id'] %}
+                            <div class="student-account-actions">
+                                <form class="delete-account-form" data-role="student-login" method="POST" action="{{ url_for('delete_student_login', student_id=student['id']) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="delete-btn">Delete login</button>
+                                </form>
+                            {% endif %}
+                            <form class="delete-account-form" data-role="student" method="POST" action="{{ url_for('delete_student_from_accounts', student_id=student['id']) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="delete-btn">Delete student</button>
+                            </form>
+                            {% if student['account_id'] %}
+                            </div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4">No students have been added.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            </div>
+        </main>
+    </div>
+    <script>
+        const studentSearch = document.getElementById('student-search');
+        const studentId = document.getElementById('student-id');
+        const studentOptions = document.querySelectorAll('#student-account-list option');
+
+        function selectStudentFromSearch() {
+            const match = Array.from(studentOptions).find(function (option) {
+                return option.value === studentSearch.value;
+            });
+            studentId.value = match ? match.dataset.studentId : '';
+            studentSearch.setCustomValidity(match ? '' : 'Choose a student from the search results.');
+        }
+
+        studentSearch.addEventListener('input', selectStudentFromSearch);
+        studentSearch.addEventListener('change', selectStudentFromSearch);
+        studentSearch.form.addEventListener('submit', selectStudentFromSearch);
+
+        const studentTableSearch = document.getElementById('student-account-table-search');
+        studentTableSearch.addEventListener('input', function () {
+            const query = studentTableSearch.value.trim().toLowerCase();
+            document.querySelectorAll('.student-account-row').forEach(function (row) {
+                row.hidden = !row.textContent.toLowerCase().includes(query);
+            });
+        });
+
+        document.querySelectorAll('.delete-account-form').forEach(function (form) {
+            form.addEventListener('submit', function (event) {
+                const message = form.dataset.role === 'student-login'
+                    ? 'Delete this student login? Attendance and marks records will be kept.'
+                    : form.dataset.role === 'student'
+                        ? 'Permanently delete this student and all attendance, marks, and alert records?'
+                        : 'Delete this staff account?';
+                if (!confirm(message)) event.preventDefault();
+            });
+        });
+    </script>
+</body>
+</html>

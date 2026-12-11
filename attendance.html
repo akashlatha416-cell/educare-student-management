@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Attendance</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+    <div class="app-shell">
+        {% include '_navigation.html' %}
+        <main class="container attendance-page">
+            <header class="page-heading">
+                <div>
+                    <p class="eyebrow">CLASSROOM MANAGEMENT</p>
+                    <h1>Daily attendance</h1>
+                    <p class="page-copy">Choose a class and mark each student's attendance for the selected date.</p>
+                </div>
+            </header>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="flash {{ category }}">{{ message }}</div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <form class="attendance-filter" method="GET" action="{{ url_for('daily_attendance') }}">
+                <div class="attendance-filter-grid">
+                    <div class="filter-field">
+                        <label for="date">Class date</label>
+                        <input id="date" type="date" name="date" value="{{ selected_date }}" max="{{ today }}" required>
+                    </div>
+                    <div class="filter-field">
+                        <label for="subject">Subject</label>
+                        <input id="subject" type="text" name="subject" list="subject-list" value="{{ selected_subject }}" placeholder="Enter subject name" required>
+                        <datalist id="subject-list">
+                            {% for item in subjects %}
+                            <option value="{{ item['subject'] }}">
+                            {% endfor %}
+                        </datalist>
+                    </div>
+                    <div class="filter-field">
+                        <label for="session-name">Class / session</label>
+                        <input id="session-name" type="text" name="session_name" list="session-list" value="{{ selected_session }}" maxlength="80" placeholder="e.g. Period 1" required>
+                        <datalist id="session-list">
+                            {% for item in sessions %}
+                            <option value="{{ item['session_name'] }}">
+                            {% endfor %}
+                        </datalist>
+                    </div>
+                    <button class="attendance-open-button" type="submit">Open register</button>
+                </div>
+            </form>
+
+            {% if students and selected_subject %}
+            <form class="attendance-register" method="POST" action="{{ url_for('daily_attendance') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="date" value="{{ selected_date }}">
+                <input type="hidden" name="subject" value="{{ selected_subject }}">
+                <input type="hidden" name="session_name" value="{{ selected_session }}">
+
+                <div class="attendance-register-header">
+                    <div>
+                        <p class="attendance-register-kicker">Attendance register</p>
+                        <h2>{{ selected_subject }}</h2>
+                        <p>{{ selected_session }} · {{ selected_date }}</p>
+                    </div>
+                    <div class="attendance-summary" aria-label="Attendance summary">
+                        <div><strong id="present-count">0</strong><span>Present</span></div>
+                        <div><strong id="absent-count">0</strong><span>Absent</span></div>
+                        <div><strong id="unmarked-count">{{ students|length }}</strong><span>Unmarked</span></div>
+                    </div>
+                </div>
+
+                <div class="attendance-toolbar">
+                    <span>Mark everyone</span>
+                    <button type="button" class="bulk-mark" data-bulk="present">All present</button>
+                    <button type="button" class="bulk-mark bulk-mark-absent" data-bulk="absent">All absent</button>
+                </div>
+
+                <div class="attendance-table-scroll">
+                    <table class="attendance-table">
+                        <thead>
+                            <tr>
+                                <th>USN</th>
+                                <th>Student</th>
+                                <th>Overall</th>
+                                <th>Attendance status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for student in students %}
+                            <tr>
+                                <td><span class="student-usn">{{ student['usn'] }}</span></td>
+                                <td><strong class="student-name">{{ student['name'] }}</strong></td>
+                                <td>
+                                    <span class="attendance-rate {% if student['attendance'] is not none and student['attendance'] >= 75 %}attendance-rate-good{% elif student['attendance'] is not none %}attendance-rate-low{% endif %}">
+                                        {{ '%.1f%%'|format(student['attendance']) if student['attendance'] is not none else 'Not assessed' }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="attendance-options">
+                                        <label class="attendance-option attendance-option-present">
+                                            <input type="radio" name="attendance_{{ student['id'] }}" value="present" {% if student['daily_attended'] == 1 %}checked{% endif %}>
+                                            <span>Present</span>
+                                        </label>
+                                        <label class="attendance-option attendance-option-absent">
+                                            <input type="radio" name="attendance_{{ student['id'] }}" value="absent" {% if student['daily_attended'] == 0 %}checked{% endif %}>
+                                            <span>Absent</span>
+                                        </label>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="attendance-footer">
+                    <a class="secondary-button" href="{{ url_for('report') }}">Back to reports</a>
+                    <button type="submit">Save attendance</button>
+                </div>
+            </form>
+            {% elif selected_subject %}
+            <div class="attendance-empty-state">
+                <h2>No students found</h2>
+                <p>Add a student before creating or updating an attendance register.</p>
+                <a class="primary-button" href="{{ url_for('home') }}">Add student</a>
+            </div>
+            {% else %}
+            <div class="attendance-empty-state">
+                <div class="attendance-empty-icon">✓</div>
+                <h2>Open an attendance register</h2>
+                <p>Choose a date, subject, and class or session to start marking attendance.</p>
+            </div>
+            {% endif %}
+        </main>
+    </div>
+    <script>
+        function updateAttendanceSummary() {
+            let present = 0;
+            let absent = 0;
+            document.querySelectorAll('.attendance-options').forEach(function (options) {
+                if (options.querySelector('input[value="present"]:checked')) present++;
+                if (options.querySelector('input[value="absent"]:checked')) absent++;
+            });
+            const total = document.querySelectorAll('.attendance-options').length;
+            document.getElementById('present-count').textContent = present;
+            document.getElementById('absent-count').textContent = absent;
+            document.getElementById('unmarked-count').textContent = total - present - absent;
+        }
+
+        document.querySelectorAll('.attendance-options input').forEach(function (input) {
+            input.addEventListener('change', updateAttendanceSummary);
+        });
+        document.querySelectorAll('.bulk-mark').forEach(function (button) {
+            button.addEventListener('click', function () {
+                const value = button.dataset.bulk;
+                document.querySelectorAll(`.attendance-options input[value="${value}"]`).forEach(function (input) {
+                    input.checked = true;
+                });
+                updateAttendanceSummary();
+            });
+        });
+        updateAttendanceSummary();
+    </script>
+</body>
+</html>
