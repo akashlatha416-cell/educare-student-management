@@ -22,7 +22,12 @@ try:
 except ImportError:
     Client = None
 
-app = Flask(__name__, static_folder='public', static_url_path='')
+app = app = Flask(
+    __name__,
+    template_folder='.',
+    static_folder='public',
+    static_url_path=''
+)
 app.secret_key = os.getenv('FLASK_SECRET_KEY') or secrets.token_hex(32)
 PASSWORD_MIN_LENGTH = 6
 if os.getenv('APP_ENV', '').lower() == 'production':
